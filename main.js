@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { $, formatDate, createStatus, reportError } from './utils.js'
 
 // ============================================================
 // [5단계 중 5번] 환경변수 — "비밀번호 쪽지 읽어오기"
@@ -11,12 +12,17 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-const statusEl = document.getElementById('status')
-const formEl = document.getElementById('form')
-const nameEl = document.getElementById('name')
-const submitEl = document.getElementById('submit')
-const listEl = document.getElementById('list')
-const countEl = document.getElementById('count')
+// members 테이블 이름 — 여러 곳에서 쓰므로 한군데에 모아둡니다.
+const TABLE = 'members'
+
+const statusEl = $('status')
+const formEl = $('form')
+const nameEl = $('name')
+const submitEl = $('submit')
+const listEl = $('list')
+const countEl = $('count')
+
+const setStatus = createStatus(statusEl)
 
 // 쪽지가 비어 있으면 여기서 멈추고 알려줍니다.
 if (!url || !key) {
@@ -35,16 +41,14 @@ const supabase = createClient(url, key)
 // ============================================================
 async function loadMembers() {
   // "members 테이블에서 전부 꺼내되, 최신순으로 줘"
-  const { data, error } = await supabase
-    .from('members')
+  const result = await supabase
+    .from(TABLE)
     .select('*')
     .order('created_at', { ascending: false })
 
-  if (error) {
-    setStatus('bad', `조회 실패: ${error.message}`)
-    return
-  }
+  if (reportError(result, setStatus, '조회')) return
 
+  const { data } = result
   render(data)
 
   // 결과가 0개라도 성공은 성공입니다.
@@ -61,14 +65,10 @@ async function loadMembers() {
 // ============================================================
 async function addMember(name) {
   // "members 테이블에 이 값 한 줄 넣어줘"
-  const { error } = await supabase.from('members').insert({ name })
+  // RLS 정책이 없으면 대부분 여기서 막힙니다.
+  const result = await supabase.from(TABLE).insert({ name })
 
-  if (error) {
-    // RLS 정책이 없으면 대부분 여기서 막힙니다.
-    setStatus('bad', `저장 실패: ${error.message}`)
-    return false
-  }
-  return true
+  return !reportError(result, setStatus, '저장')
 }
 
 // ============================================================
@@ -96,21 +96,6 @@ function render(rows) {
   listEl.querySelectorAll('.item__name').forEach((el, i) => {
     el.textContent = rows[i].name
   })
-}
-
-function formatDate(iso) {
-  const d = new Date(iso)
-  return d.toLocaleString('ko-KR', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-function setStatus(kind, text) {
-  statusEl.textContent = text
-  statusEl.className = `status status--${kind === 'ok' ? 'ok' : 'bad'}`
 }
 
 // ============================================================
