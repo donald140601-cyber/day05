@@ -1,4 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
+import {
+  memberCountLabel,
+  statusClass,
+  emptyStatusMessage,
+  formatDate,
+  fetchMembers,
+  insertMember,
+} from './lib.js'
 
 // ============================================================
 // [5단계 중 5번] 환경변수 — "비밀번호 쪽지 읽어오기"
@@ -35,10 +43,7 @@ const supabase = createClient(url, key)
 // ============================================================
 async function loadMembers() {
   // "members 테이블에서 전부 꺼내되, 최신순으로 줘"
-  const { data, error } = await supabase
-    .from('members')
-    .select('*')
-    .order('created_at', { ascending: false })
+  const { data, error } = await fetchMembers(supabase)
 
   if (error) {
     setStatus('bad', `조회 실패: ${error.message}`)
@@ -49,11 +54,7 @@ async function loadMembers() {
 
   // 결과가 0개라도 성공은 성공입니다.
   // 다만 RLS 정책을 안 만들면 항상 0개가 나오니, 그 힌트를 같이 보여줍니다.
-  if (data.length === 0) {
-    setStatus('ok', '연결 성공 (아직 데이터 없음 — 정책이 없으면 계속 0개입니다)')
-  } else {
-    setStatus('ok', '연결 성공')
-  }
+  setStatus('ok', emptyStatusMessage(data))
 }
 
 // ============================================================
@@ -61,11 +62,11 @@ async function loadMembers() {
 // ============================================================
 async function addMember(name) {
   // "members 테이블에 이 값 한 줄 넣어줘"
-  const { error } = await supabase.from('members').insert({ name })
+  const result = await insertMember(supabase, name)
 
-  if (error) {
+  if (!result.ok) {
     // RLS 정책이 없으면 대부분 여기서 막힙니다.
-    setStatus('bad', `저장 실패: ${error.message}`)
+    setStatus('bad', `저장 실패: ${result.error}`)
     return false
   }
   return true
@@ -75,7 +76,7 @@ async function addMember(name) {
 // 화면 그리기
 // ============================================================
 function render(rows) {
-  countEl.textContent = `${rows.length}명`
+  countEl.textContent = memberCountLabel(rows)
 
   if (rows.length === 0) {
     listEl.innerHTML = '<li class="empty">아직 아무도 없습니다.</li>'
@@ -98,19 +99,9 @@ function render(rows) {
   })
 }
 
-function formatDate(iso) {
-  const d = new Date(iso)
-  return d.toLocaleString('ko-KR', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 function setStatus(kind, text) {
   statusEl.textContent = text
-  statusEl.className = `status status--${kind === 'ok' ? 'ok' : 'bad'}`
+  statusEl.className = statusClass(kind)
 }
 
 // ============================================================
